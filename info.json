@@ -1,0 +1,31 @@
+[
+ {
+  "id": "900831429240601",
+  "make": "none",
+  "model": "none",
+  "width": 3840,
+  "height": 2160,
+  "captured_at": 1785239913800,
+  "camera_type": "perspective",
+  "sequence": "kaGiWAfIQtXoSZ8BVLh1Ev",
+  "geometry": {
+   "type": "Point",
+   "coordinates": [
+    45.39724636,
+    35.57926134
+   ]
+  },
+  "computed_geometry": {
+   "type": "Point",
+   "coordinates": [
+    45.397318816858,
+    35.579272273242
+   ]
+  },
+  "computed_compass_angle": 341.59112706546,
+  "creator": {
+   "username": "rawaz85",
+   "id": "1706645850736221"
+  }
+ }
+]
