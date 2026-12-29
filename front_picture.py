@@ -23,7 +23,10 @@ def solve():
         elif not all(importlib.util.find_spec(m) for m in ("torch", "torchvision")):
             sh(pip + "torch torchvision")
         colmap_pkg = "pycolmap"
-        if not want_cpu and has_nv and sys.platform.startswith("linux") and subprocess.run(pip + "pycolmap-cuda12", shell=True).returncode == 0: colmap_pkg = ""
+        if not want_cpu and has_nv and sys.platform.startswith("linux"):
+            cu = subprocess.run([py, "-c", "import torch; print((torch.version.cuda or '').split('.')[0])"], capture_output=True, text=True).stdout.strip()
+            cuda_pkg = {"13": "pycolmap-cuda13", "12": "pycolmap-cuda12"}.get(cu)
+            if cuda_pkg and subprocess.run(pip + cuda_pkg, shell=True).returncode == 0: colmap_pkg = ""
         sh(pip + f"{colmap_pkg} scipy shapely pillow opencv-python-headless git+https://github.com/cvg/LightGlue")
     probe_code = (
         "import os, sys, torch; req = os.environ['SSM_DEVICE']; "

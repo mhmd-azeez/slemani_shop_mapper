@@ -6,13 +6,14 @@
   python3 reconstruct.py dash:tZe /tmp/f/left_1 9999 photos  one drive of a section: photos/ comes from the branch "photos" (drive_photos.py)
 
 Needs: pip install pycolmap rapidocr-onnxruntime PyMaxflow torch, and LightGlue (github.com/cvg/LightGlue).
-Device: set SSM_DEVICE=auto|cuda|mps|cpu (default: auto). On Linux with CUDA wheels (pycolmap-cuda12), COLMAP and LightGlue use CUDA; on Apple Silicon Macs, LightGlue uses MPS while COLMAP SIFT uses CPU.
+Device: set SSM_DEVICE=auto|cuda|mps|cpu (default: auto). On Linux with CUDA wheels (pycolmap-cuda13 / pycolmap-cuda12), COLMAP and LightGlue use CUDA; on Apple Silicon Macs, LightGlue uses MPS while COLMAP SIFT uses CPU.
 1 SIFT features and sequential matching (COLMAP)   2 LightGlue on the neighbours COLMAP matches weakly
 3 incremental mapping with the iPhone wide lens fixed at 822 px (letting COLMAP guess it breaks the road into bits)
 4 a text detector marks where lettering is, so seams can avoid it; nothing is read
 Then: list the solved pieces in a json (see data/pieces_westbound.json) and run facade_strip.py."""
 import importlib.util, json, os, shutil, subprocess, sys, time
 if sys.argv[1:2] == ["--match-lg"]:
+    if len(sys.argv) != 4: sys.exit("Usage: reconstruct.py --match-lg <in.npz> <out.npz>")
     # Run LightGlue without importing pycolmap (avoids macOS libomp conflict between pycolmap and torch).
     os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")
     import numpy as np, torch
@@ -32,19 +33,23 @@ if sys.argv[1:2] == ["--match-lg"]:
     lg_mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(lg_mod)
     print(f"lightglue device={dev}", flush=True)
     torch.set_grad_enabled(False)
-    Z = np.load(sys.argv[2]); W0, H0 = float(Z["w"]), float(Z["h"]); P = Z["pairs"]
-    net = lg_mod.LightGlue(features="sift").eval().to(dev); C = {}
-    def feat(k):
-        if k not in C:
-            T = lambda x: torch.from_numpy(np.ascontiguousarray(x).astype("f4")).to(dev)[None]
-            C[k] = dict(keypoints=T(Z[f"kp_{k}"]), scales=T(Z[f"sc_{k}"]), oris=T(Z[f"or_{k}"]), descriptors=T(Z[f"de_{k}"]), image_size=torch.tensor([[W0, H0]], device=dev))
-        return C[k]
-    out = {f"m_{i}": net({"image0": feat(int(a)), "image1": feat(int(b))})["matches"][0].cpu().numpy().astype("i4") for i, (a, b) in enumerate(P)}
+    with np.load(sys.argv[2]) as Z:
+        W0, H0 = float(Z["w"]), float(Z["h"]); P = Z["pairs"]
+        net = lg_mod.LightGlue(features="sift").eval().to(dev); C = {}
+        def feat(k):
+            if k not in C:
+                T = lambda x: torch.from_numpy(np.ascontiguousarray(x).astype("f4")).to(dev)[None]
+                C[k] = dict(keypoints=T(Z[f"kp_{k}"]), scales=T(Z[f"sc_{k}"]), oris=T(Z[f"or_{k}"]), descriptors=T(Z[f"de_{k}"]), image_size=torch.tensor([[W0, H0]], device=dev))
+            return C[k]
+        out = {f"m_{i}": net({"image0": feat(int(a)), "image1": feat(int(b))})["matches"][0].cpu().numpy().astype("i4") for i, (a, b) in enumerate(P)}
     np.savez(sys.argv[3], **out); sys.exit()
 import cv2, numpy as np, pycolmap
 CW, WD = sys.argv[1:3]; MAX = int(sys.argv[3]) if len(sys.argv) > 3 else 9999; pycolmap.logging.minloglevel = 2; t0 = time.time()
 REQ = os.environ.get("SSM_DEVICE", "auto").lower()
 if REQ not in ("auto", "cpu", "cuda", "mps"): sys.exit(f"Invalid SSM_DEVICE={REQ!r}; use auto, cpu, cuda, or mps")
+if REQ in ("cuda", "mps"):  # fail fast before SIFT when invoked directly
+    chk = subprocess.run([sys.executable, "-c", f"import sys, torch; sys.exit(0 if torch.{'cuda' if REQ == 'cuda' else 'backends.mps'}.is_available() else 'SSM_DEVICE={REQ} requested, but {REQ.upper()} is not available in PyTorch')"], capture_output=True, text=True)
+    if chk.returncode != 0: sys.exit((chk.stderr or chk.stdout).strip())
 COLMAP_GPU = REQ in ("auto", "cuda") and bool(getattr(pycolmap, "has_cuda", False))
 DASH = CW.startswith("dash:"); W0, H0 = (2048, 1152) if DASH else (2048, 1536)
 LENS = json.load(open("data/dash_lens.json")) if DASH else [822., 1024., 768., -0.002]; MODEL = "RADIAL" if DASH else "SIMPLE_RADIAL"
