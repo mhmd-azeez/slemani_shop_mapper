@@ -14,7 +14,11 @@ import json, os, shutil, sys, time
 import cv2, numpy as np, pycolmap
 CW, WD = sys.argv[1:3]; MAX = int(sys.argv[3]) if len(sys.argv) > 3 else 9999; pycolmap.logging.minloglevel = 2; t0 = time.time()
 DASH = CW.startswith("dash:"); W0, H0 = (2048, 1152) if DASH else (2048, 1536)
-LENS = json.load(open("data/dash_lens.json")) if DASH else [822., 1024., 768., -0.002]; MODEL = "RADIAL" if DASH else "SIMPLE_RADIAL"
+PHONE = False
+if DASH and len(sys.argv) > 4:                              # a section's drive may be an iPhone drive too: 4:3 photos, another lens (section 603, 31 Dec 2026)
+    q_ = [v for v in json.load(open(sys.argv[4] + "/views.json"))["photos"] if v["sequence"][:3] in CW[5:].split(",")]; PHONE = bool(q_) and all(abs(v["width"] / v["height"] - 4 / 3) < .02 for v in q_)
+    if PHONE: H0 = 1536
+LENS = [822., 1024., 768., -0.002, 0.] if PHONE else json.load(open("data/dash_lens.json")) if DASH else [822., 1024., 768., -0.002]; MODEL = "RADIAL" if DASH else "SIMPLE_RADIAL"
 if DASH:
     PD = sys.argv[4] if len(sys.argv) > 4 else ""; fr = {v["id"]: (v["sequence"], 0, v["captured_at"]) for v in json.load(open(PD + "/views.json"))["photos"]} if PD else json.load(open("walk/south_2026_frames.json")); sq = CW[5:].split(","); os.makedirs(f"{WD}/img", exist_ok=True)
     for i, (_, _, k) in enumerate(sorted((sq.index(v[0][:3]), v[2], k) for k, v in fr.items() if v[0][:3] in sq)[:MAX]): shutil.copy(f"{PD or 'photos'}/{k}.jpg", f"{WD}/img/{i:03d}_{k}.jpg")
